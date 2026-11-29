@@ -1,9 +1,17 @@
-package com.example.sipsync.screens
+package com.example.sipsync.ui.model
 
 import androidx.compose.ui.graphics.Color
 import com.example.sipsync.data.BeverageWithStock
 import com.example.sipsync.data.TransactionEntity
 import com.example.sipsync.data.UserEntity
+import com.example.sipsync.ui.theme.SipAmber
+import com.example.sipsync.ui.theme.SipAmberBg
+import com.example.sipsync.ui.theme.SipBlue
+import com.example.sipsync.ui.theme.SipBlueBg
+import com.example.sipsync.ui.theme.SipMint
+import com.example.sipsync.ui.theme.SipRed
+import com.example.sipsync.ui.theme.SipRedBg
+import com.example.sipsync.ui.theme.SipTeal
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -16,7 +24,6 @@ private val tiles = listOf(
     SipTeal to SipMint
 )
 
-// Database row -> the model the screens show
 internal fun BeverageWithStock.toUi(index: Int): Beverage {
     val (tint: Color, bg: Color) = tiles[index % tiles.size]
     val initials = name.trim().split(" ").filter { it.isNotBlank() }
@@ -32,11 +39,10 @@ internal fun BeverageWithStock.toUi(index: Int): Beverage {
         tint = tint,
         bg = bg,
         minStock = minStock,
-        key = id // the real database id (UUID)
+        key = id
     )
 }
 
-// Transaction rows -> the model History and Home show
 internal fun buildTxns(
     rows: List<TransactionEntity>,
     beverages: List<Beverage>,

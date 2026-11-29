@@ -1,4 +1,4 @@
-package com.example.sipsync.screens
+package com.example.sipsync.screens.auth
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -26,9 +26,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.sipsync.ui.components.AuthCard
+import com.example.sipsync.ui.components.AuthField
+import com.example.sipsync.ui.components.AuthLabel
+import com.example.sipsync.ui.components.AuthPrimaryButton
+import com.example.sipsync.ui.components.DarkStatusBarIcons
+import com.example.sipsync.ui.theme.AuthBackground
+import com.example.sipsync.ui.theme.AuthFieldBg
+import com.example.sipsync.ui.theme.AuthMuted
+import com.example.sipsync.ui.theme.AuthPlum
+import com.example.sipsync.ui.theme.AuthRaspberry
 
-// onRegister reports back through onResult: null = success, otherwise an error message.
-// replacing = true when a store already exists and will be erased.
 @Composable
 fun RegisterStoreScreen(
     replacing: Boolean = false,
@@ -80,7 +88,6 @@ fun RegisterStoreScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 22.dp, vertical = 16.dp)
         ) {
-            // Header
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -161,7 +168,7 @@ fun RegisterStoreScreen(
                 )
 
                 Spacer(Modifier.height(20.dp))
-                AuthPrimaryButton(text = "Create account", onClick = { submit() })
+                AuthPrimaryButton(text = "Create account", onClick = ::submit)
 
                 Spacer(Modifier.height(14.dp))
                 Row(

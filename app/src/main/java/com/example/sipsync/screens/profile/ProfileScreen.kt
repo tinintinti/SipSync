@@ -1,7 +1,8 @@
-package com.example.sipsync.screens
+package com.example.sipsync.screens.profile
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,8 +12,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Delete
@@ -28,12 +29,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,6 +43,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.sipsync.ui.components.backwardTransform
+import com.example.sipsync.ui.components.forwardTransform
+import com.example.sipsync.ui.components.initialsOf
+import com.example.sipsync.ui.model.EmployeeInfo
+import com.example.sipsync.ui.theme.*
 
 private val ProfGreen = Color(0xFF1E8E5A)
 private val ProfGreenBg = Color(0xFFDDF2E8)
@@ -58,10 +59,11 @@ private data class ProfileTile(
     val icon: ImageVector,
     val tint: Color,
     val bg: Color,
-    val dimmed: Boolean = false, // greyed out (still tappable)
+    val dimmed: Boolean = false,
     val onClick: () -> Unit
 )
 
+// Public entry: switches between the profile page and its sub-pages with a slide
 @Composable
 fun ProfileScreen(
     isOwner: Boolean,
@@ -74,17 +76,28 @@ fun ProfileScreen(
     onUpdateName: (String) -> Unit,
     onChangePassword: (current: String, newPassword: String, onResult: (Boolean) -> Unit) -> Unit,
     onLogout: () -> Unit,
-    employees: List<EmployeeInfo> = emptyList(), // existing employee accounts
+    employees: List<EmployeeInfo> = emptyList(),
     onDeleteEmployee: (String) -> Unit = {}
 ) {
-    // Which sub-page is open inside the Profile tab (null = the profile itself)
     var page by remember { mutableStateOf<String?>(null) }
     BackHandler(enabled = page != null) { page = null }
 
-    val open = page
-    if (open != null) {
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = { if (targetState != null) forwardTransform() else backwardTransform() },
+        label = "profile"
+    ) { open ->
         val close = { page = null }
         when (open) {
+            null -> ProfileHome(
+                isOwner = isOwner,
+                userName = userName,
+                employees = employees,
+                onAddEmployeeClick = onAddEmployeeClick,
+                onLogout = onLogout,
+                onOpen = { page = it }
+            )
+
             "permissions" -> RolePermissionsScreen(isOwner, close)
             "device" -> DeviceInfoScreen(isOwner, deviceId, close)
             "offline" -> OfflineDataScreen(beverageCount, transactionCount, pendingCount, close)
@@ -93,7 +106,7 @@ fun ProfileScreen(
             "employee" -> {
                 val emp = employees.firstOrNull()
                 if (emp == null) {
-                    LaunchedEffect(Unit) { page = null } // nothing to manage any more
+                    LaunchedEffect(Unit) { page = null }
                 } else {
                     ManageEmployeeScreen(
                         employee = emp,
@@ -106,9 +119,18 @@ fun ProfileScreen(
                 }
             }
         }
-        return
     }
+}
 
+@Composable
+private fun ProfileHome(
+    isOwner: Boolean,
+    userName: String,
+    employees: List<EmployeeInfo>,
+    onAddEmployeeClick: () -> Unit,
+    onLogout: () -> Unit,
+    onOpen: (String) -> Unit
+) {
     val initials = initialsOf(userName)
     val roleLine = if (isOwner) "Owner · SipSync Convenience" else "Employee · SipSync Convenience"
     val permissions = if (isOwner) "Full Inventory Management" else "Stock Operations & View Access"
@@ -120,19 +142,19 @@ fun ProfileScreen(
             ProfileTile(
                 "Role Permissions", permissions, Icons.Outlined.Shield,
                 AuthRaspberry, Color(0xFFFFE0E8)
-            ) { page = "permissions" }
+            ) { onOpen("permissions") }
         )
         add(
             ProfileTile(
                 "This Android Device", Build.MODEL, Icons.Outlined.PhoneAndroid,
                 AuthOrange, Color(0xFFFFE3C7)
-            ) { page = "device" }
+            ) { onOpen("device") }
         )
         add(
             ProfileTile(
                 "Offline Data", "Stored Securely on this Device", Icons.Outlined.Lock,
                 ProfGreen, ProfGreenBg
-            ) { page = "offline" }
+            ) { onOpen("offline") }
         )
         if (isOwner) {
             if (employee == null) {
@@ -143,11 +165,10 @@ fun ProfileScreen(
                     )
                 )
             } else {
-                // The one employee exists: open the page where the Owner can delete it
                 add(
                     ProfileTile(
                         "Manage Employee", "${employee.fullName} · @${employee.username}", Icons.Outlined.Person,
-                        AuthPlum, Color(0xFFF3E1EC), onClick = { page = "employee" }
+                        AuthPlum, Color(0xFFF3E1EC), onClick = { onOpen("employee") }
                     )
                 )
             }
@@ -156,7 +177,7 @@ fun ProfileScreen(
             ProfileTile(
                 "Change Password", "Keep Your Account Secure", Icons.Outlined.VpnKey,
                 AuthRaspberry, Color(0xFFFFE0E8)
-            ) { page = "password" }
+            ) { onOpen("password") }
         )
     }
 
@@ -170,14 +191,16 @@ fun ProfileScreen(
     ) {
         Spacer(Modifier.height(16.dp))
         Text(
-            "AUTHORIZED ACCOUNT", color = AuthRaspberry, fontSize = 10.sp,
-            fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
+            "AUTHORIZED ACCOUNT",
+            color = AuthRaspberry,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp
         )
         Text("Profile", color = AuthPlum, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
 
         Spacer(Modifier.height(14.dp))
 
-        // ===== Profile card =====
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -223,19 +246,20 @@ fun ProfileScreen(
                         Icon(Icons.Default.Check, null, tint = ProfGreen, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            "Authorized device", color = ProfGreen,
-                            fontSize = 11.sp, fontWeight = FontWeight.Bold
+                            "Authorized device",
+                            color = ProfGreen,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
-                // Owner can edit their display name
                 if (isOwner) {
                     Box(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
                             .background(Color(0xFFFFE0E8))
-                            .clickable(role = Role.Button) { page = "edit" },
+                            .clickable(role = Role.Button) { onOpen("edit") },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Outlined.Edit, "Edit profile", tint = AuthRaspberry, modifier = Modifier.size(18.dp))
@@ -257,12 +281,14 @@ fun ProfileScreen(
 
         Spacer(Modifier.height(22.dp))
         Text(
-            "ACCOUNT & DEVICE", color = AuthRaspberry, fontSize = 10.sp,
-            fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
+            "ACCOUNT & DEVICE",
+            color = AuthRaspberry,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp
         )
         Spacer(Modifier.height(10.dp))
 
-        // ===== 2-column tile grid =====
         tiles.chunked(2).forEach { pair ->
             Row(
                 modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
@@ -276,7 +302,6 @@ fun ProfileScreen(
             Spacer(Modifier.height(12.dp))
         }
 
-        // ===== Log out =====
         val logoutShape = RoundedCornerShape(20.dp)
         Row(
             modifier = Modifier
@@ -339,8 +364,10 @@ private fun TileCard(tile: ProfileTile, modifier: Modifier) {
                 Icon(tile.icon, null, tint = tile.tint, modifier = Modifier.size(20.dp))
             }
             Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
-                tint = AuthMuted, modifier = Modifier.size(20.dp)
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                null,
+                tint = AuthMuted,
+                modifier = Modifier.size(20.dp)
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -350,7 +377,6 @@ private fun TileCard(tile: ProfileTile, modifier: Modifier) {
     }
 }
 
-// Owner-only page: see the employee account and delete it
 @Composable
 private fun ManageEmployeeScreen(
     employee: EmployeeInfo,
@@ -371,7 +397,6 @@ private fun ManageEmployeeScreen(
     ) {
         Spacer(Modifier.height(16.dp))
 
-        // Header with back button
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
@@ -387,8 +412,11 @@ private fun ManageEmployeeScreen(
             Spacer(Modifier.width(14.dp))
             Column {
                 Text(
-                    "OWNER MANAGEMENT", color = AuthRaspberry, fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
+                    "OWNER MANAGEMENT",
+                    color = AuthRaspberry,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp
                 )
                 Text("Employee Account", color = AuthPlum, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             }
@@ -396,7 +424,6 @@ private fun ManageEmployeeScreen(
 
         Spacer(Modifier.height(20.dp))
 
-        // Employee card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -414,8 +441,10 @@ private fun ManageEmployeeScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    initialsOf(employee.fullName), color = Color.White,
-                    fontSize = 22.sp, fontWeight = FontWeight.ExtraBold
+                    initialsOf(employee.fullName),
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -435,13 +464,14 @@ private fun ManageEmployeeScreen(
         Spacer(Modifier.height(14.dp))
         Text(
             "Can record Stock In and Stock Out and view their own history. Cannot add, edit or delete beverages.",
-            color = AuthMuted, fontSize = 12.sp, lineHeight = 17.sp,
+            color = AuthMuted,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
 
         Spacer(Modifier.height(22.dp))
 
-        // Delete button
         val deleteShape = RoundedCornerShape(20.dp)
         Row(
             modifier = Modifier
@@ -463,7 +493,9 @@ private fun ManageEmployeeScreen(
         Spacer(Modifier.height(10.dp))
         Text(
             "The account is removed from this phone. The employee's phone is signed out the next time the two phones sync. Past transactions stay in History.",
-            color = AuthMuted, fontSize = 10.sp, lineHeight = 14.sp,
+            color = AuthMuted,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
@@ -477,7 +509,8 @@ private fun ManageEmployeeScreen(
             text = {
                 Text(
                     "They will no longer be able to log in. Their past transactions stay in History. You can then create a new employee account.",
-                    color = AuthMuted, fontSize = 13.sp
+                    color = AuthMuted,
+                    fontSize = 13.sp
                 )
             },
             confirmButton = {

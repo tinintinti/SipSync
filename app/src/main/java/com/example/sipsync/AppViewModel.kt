@@ -2,10 +2,12 @@ package com.example.sipsync
 
 import android.app.Application
 import android.content.Context
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.sipsync.data.AppDatabase
 import com.example.sipsync.data.BeverageWithStock
+import com.example.sipsync.data.PasswordHasher
 import com.example.sipsync.data.Repository
 import com.example.sipsync.data.TransactionEntity
 import com.example.sipsync.data.UserEntity
@@ -22,6 +24,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val STORE_PREFS_NAME = "store"
+private const val STORE_NAME_KEY = "storeName"
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val repo = Repository(AppDatabase.get(app), app)
@@ -30,6 +35,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val sync = WifiDirectSync(app, repo)
     val syncStatus: StateFlow<SyncStatus> = sync.status
 
+    // Auto sync: on = sync runs on every tab while the app is open, off = only on the Sync tab
+    private val _autoSync = MutableStateFlow(repo.autoSyncEnabled)
+    val autoSync: StateFlow<Boolean> = _autoSync
+
+    fun setAutoSync(enabled: Boolean) {
+        repo.autoSyncEnabled = enabled
+        _autoSync.value = enabled
+        if (enabled) startSync() else sync.stop()
+    }
+
+    // ---------- Auth & store setup state ----------
     private val _user = MutableStateFlow<UserEntity?>(null)
     val user: StateFlow<UserEntity?> = _user
 
@@ -44,14 +60,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val beverages: StateFlow<List<BeverageWithStock>> =
         repo.beverages.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Owner sees every record, Employee sees only their own
+    // Both the Owner and the Employee see every record (stock is shared, so the history is too)
     val transactions: StateFlow<List<TransactionEntity>> =
-        _user.flatMapLatest { u ->
-            when {
-                u == null -> flowOf(emptyList())
-                u.role == "OWNER" -> repo.allTransactions
-                else -> repo.transactionsFor(u.id)
-            }
+        _user.flatMapLatest { currentUser ->
+            if (currentUser == null) flowOf(emptyList()) else repo.allTransactions
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val pendingCount: StateFlow<Int> =
@@ -67,10 +79,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { _needsSetup.value = !repo.hasUsers() }
         // After a sync, sign out if the Owner removed this account
         viewModelScope.launch {
-            sync.status.collect { s ->
-                if (s is SyncStatus.Done) {
+            sync.status.collect { status ->
+                if (status is SyncStatus.Done) {
                     if (_user.value == null) {
-                        // Synced from the login screen: accounts may have arrived
                         _needsSetup.value = !repo.hasUsers()
                     } else {
                         signOutIfRemoved()
@@ -84,12 +95,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun login(username: String, password: String, role: String) {
         viewModelScope.launch {
             _loginError.value = null
-            val u = repo.login(username, password)
+            val locked = repo.loginLockedSeconds()
+            if (locked > 0) {
+                _loginError.value = "Too many wrong tries. Try again in $locked seconds"
+                return@launch
+            }
+            val authenticated = repo.login(username, password)
             when {
-                u == null -> _loginError.value = "Wrong username or password"
-                !u.role.equals(role, ignoreCase = true) ->
+                authenticated == null -> _loginError.value = "Wrong username or password"
+                !authenticated.role.equals(role, ignoreCase = true) ->
                     _loginError.value = "This account is not an $role account"
-                else -> _user.value = u
+                else -> _user.value = authenticated
             }
         }
     }
@@ -103,6 +119,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         onResult: (String?) -> Unit
     ) {
         viewModelScope.launch {
+            PasswordHasher.problem(password)?.let { onResult(it); return@launch }
             val exists = repo.hasUsers()
             if (exists && !replaceExisting) {
                 onResult("A store is already registered on this phone")
@@ -118,10 +135,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             getApplication<Application>()
-                .getSharedPreferences("store", Context.MODE_PRIVATE)
-                .edit()
-                .putString("storeName", storeName)
-                .apply()
+                .getSharedPreferences(STORE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit { putString(STORE_NAME_KEY, storeName) }
 
             _loginError.value = null
             _needsSetup.value = false
@@ -138,45 +153,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         viewModelScope.launch {
             if (_user.value?.role != "OWNER") {
-                onResult(false) // only the Owner creates accounts
+                onResult(false)
                 return@launch
             }
             onResult(repo.createEmployee(username, password, fullName))
         }
     }
 
-    // Only the Owner can delete the employee account
     fun deleteEmployee(id: String) {
         if (_user.value?.role != "OWNER") return
         viewModelScope.launch { repo.deleteEmployee(id) }
     }
 
-    // If this phone's account was removed by the Owner (found out during sync), sign out
     private suspend fun signOutIfRemoved() {
-        val u = _user.value ?: return
-        if (repo.userById(u.id) == null) {
+        val currentUser = _user.value ?: return
+        if (repo.userById(currentUser.id) == null) {
             sync.stop()
             _loginError.value = "This account was removed by the Owner"
             _user.value = null
         }
     }
 
-    // Only the Owner can edit the display name
     fun updateName(newName: String) {
-        val u = _user.value ?: return
-        if (u.role != "OWNER") return
+        val currentUser = _user.value ?: return
+        if (currentUser.role != "OWNER") return
         viewModelScope.launch {
-            repo.updateName(u.id, newName)
-            _user.value = repo.userById(u.id)
+            repo.updateName(currentUser.id, newName)
+            _user.value = repo.userById(currentUser.id)
         }
     }
 
-    // onResult(true) = changed, false = current password was wrong
     fun changePassword(current: String, newPassword: String, onResult: (Boolean) -> Unit) {
-        val u = _user.value ?: return
+        val currentUser = _user.value ?: return
         viewModelScope.launch {
-            val ok = repo.changePassword(u, current, newPassword)
-            if (ok) _user.value = repo.userById(u.id) // refresh the stored hash and salt
+            val ok = repo.changePassword(currentUser, current, newPassword)
+            if (ok) _user.value = repo.userById(currentUser.id)
             onResult(ok)
         }
     }
@@ -189,8 +200,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Inventory actions ----------
     // signedQuantity: positive = Stock In, negative = Stock Out
     fun recordStock(beverageId: String, signedQuantity: Int) {
-        val u = _user.value ?: return
-        viewModelScope.launch { repo.recordStock(beverageId, u.id, signedQuantity) }
+        val currentUser = _user.value ?: return
+        viewModelScope.launch { repo.recordStock(beverageId, currentUser.id, signedQuantity) }
     }
 
     fun addBeverage(
@@ -200,10 +211,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         minStock: Int,
         initialStock: Int
     ) {
-        val u = _user.value ?: return
-        if (u.role != "OWNER") return // only the Owner changes the catalog
+        val currentUser = _user.value ?: return
+        if (currentUser.role != "OWNER") return
         viewModelScope.launch {
-            repo.addBeverage(name, category, price, minStock, initialStock, u.id)
+            repo.addBeverage(name, category, price, minStock, initialStock, currentUser.id)
         }
     }
 
@@ -212,19 +223,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.deleteBeverage(id) }
     }
 
-    // ---------- Sync actions (called from the Sync screen) ----------
-    // Start advertising so the other phone can find this one
+    // ---------- Sync actions ----------
     fun startSync() {
-        val u = _user.value ?: return
-        sync.start(u.role)
+        val currentUser = _user.value ?: return
+        sync.start(currentUser.role)
     }
 
-    // "Tap to Sync": search for the other phone and exchange data
     fun syncNow() {
         sync.syncNow()
     }
 
-    // Used from the login screen, before anyone is logged in (Employee phone)
     fun startSyncFromLogin() {
         sync.start("EMPLOYEE")
     }

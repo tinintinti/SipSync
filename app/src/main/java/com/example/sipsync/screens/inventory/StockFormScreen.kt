@@ -1,4 +1,4 @@
-package com.example.sipsync.screens
+package com.example.sipsync.screens.inventory
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -35,13 +35,25 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.sipsync.ui.components.AuthCard
+import com.example.sipsync.ui.components.AuthField
+import com.example.sipsync.ui.components.AuthLabel
+import com.example.sipsync.ui.components.AuthPrimaryButton
+import com.example.sipsync.ui.components.DarkStatusBarIcons
+import com.example.sipsync.ui.model.Beverage
+import com.example.sipsync.ui.theme.AuthBackground
+import com.example.sipsync.ui.theme.AuthFieldBg
+import com.example.sipsync.ui.theme.AuthFieldBorder
+import com.example.sipsync.ui.theme.AuthMuted
+import com.example.sipsync.ui.theme.AuthPlum
+import com.example.sipsync.ui.theme.AuthRaspberry
 
 private val FormGreen = Color(0xFF1E8E5A)
 private val FormGreenBg = Color(0xFFDDF2E8)
 private val FormRed = Color(0xFFD64545)
 private val FormRedBg = Color(0xFFFFE0E6)
+private const val MAX_QTY = 100_000
 
-// quantity is always positive here. The caller turns it into +qty (stock in) or -qty (stock out).
 @Composable
 fun StockFormScreen(
     isStockIn: Boolean,
@@ -53,7 +65,10 @@ fun StockFormScreen(
     BackHandler(onBack = onBack)
     DarkStatusBarIcons()
 
-    var selected by remember { mutableStateOf<Beverage?>(null) }
+    // Remember the choice by key, and always read the units from the live list. Sync can change the
+    // stock while this form is open, so a saved copy of the beverage would show old units.
+    var selectedKey by remember { mutableStateOf<String?>(null) }
+    val selected: Beverage? = beverages.firstOrNull { it.key == selectedKey }
     var qtyText by remember { mutableStateOf("1") }
     var note by remember { mutableStateOf("") }
 
@@ -69,6 +84,7 @@ fun StockFormScreen(
         val error: String? = when {
             b == null -> "Please choose a beverage"
             qty < 1 -> "Enter a quantity of at least 1"
+            qty > MAX_QTY -> "Quantity is too large"
             !isStockIn && qty > b.units -> "Only ${b.units} units in stock"
             else -> null
         }
@@ -94,7 +110,6 @@ fun StockFormScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 22.dp, vertical = 16.dp)
         ) {
-            // ===== Header =====
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -139,7 +154,6 @@ fun StockFormScreen(
             Spacer(Modifier.height(18.dp))
 
             AuthCard {
-                // ----- Beverage picker -----
                 AuthLabel("Beverage")
                 if (beverages.isEmpty()) {
                     Text(
@@ -149,12 +163,11 @@ fun StockFormScreen(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         beverages.forEach { b ->
-                            BeverageOption(b, selected = b == selected) { selected = b }
+                            BeverageOption(b, selected = b.key == selectedKey) { selectedKey = b.key }
                         }
                     }
                 }
 
-                // ----- Quantity -----
                 Spacer(Modifier.height(18.dp))
                 AuthLabel("Quantity")
                 Row(
@@ -194,7 +207,6 @@ fun StockFormScreen(
                     }
                 }
 
-                // ----- Preview -----
                 if (selected != null && current != null && after != null) {
                     Spacer(Modifier.height(14.dp))
                     Row(
@@ -211,14 +223,13 @@ fun StockFormScreen(
                             fontSize = 12.sp, modifier = Modifier.weight(1f)
                         )
                         Text(
-                            if (notEnough) "$current available" else "$current → $after units",
+                            if (notEnough) "$current available" else "$current -> $after units",
                             color = if (notEnough) FormRed else accent,
                             fontSize = 13.sp, fontWeight = FontWeight.ExtraBold
                         )
                     }
                 }
 
-                // ----- Note -----
                 Spacer(Modifier.height(16.dp))
                 AuthLabel("Note (optional)")
                 AuthField(
@@ -230,7 +241,7 @@ fun StockFormScreen(
                 Spacer(Modifier.height(20.dp))
                 AuthPrimaryButton(
                     text = if (isStockIn) "Confirm stock in" else "Confirm stock out",
-                    onClick = { submit() }
+                    onClick = ::submit
                 )
 
                 Spacer(Modifier.height(10.dp))

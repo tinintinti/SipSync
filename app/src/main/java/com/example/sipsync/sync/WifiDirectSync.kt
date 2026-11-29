@@ -48,6 +48,9 @@ import kotlinx.coroutines.withContext
  *
  * Permissions must be granted before start() is called (see requiredPermissions()).
  */
+// Thrown when an employee account is already linked to a different phone
+private class DeviceTakenException(message: String) : IOException(message)
+
 @SuppressLint("MissingPermission")
 class WifiDirectSync(private val app: Application, private val repo: Repository) {
 
@@ -60,6 +63,7 @@ class WifiDirectSync(private val app: Application, private val repo: Repository)
         private const val SEARCH_TIMEOUT_MS = 40_000L
         private const val CONNECT_TIMEOUT_MS = 45_000L
         private const val COOLDOWN_MS = 6_000L
+        private const val FALLBACK_AFTER_MS = 12_000L // then also use the plain list of nearby phones
         private const val AUTO_CHECK_MS = 15_000L   // how often the Employee phone looks for work
         private const val AUTO_MAX_FAILURES = 5     // stop retrying by itself after this many fails
 
@@ -79,6 +83,7 @@ class WifiDirectSync(private val app: Application, private val repo: Repository)
     @Volatile private var connecting = false
     @Volatile private var syncing = false
     @Volatile private var cooldownUntil = 0L
+    @Volatile private var searchStartedAt = 0L
     @Volatile private var role = "EMPLOYEE"
     @Volatile private var peerName = "Nearby phone"
     private var receiver: BroadcastReceiver? = null
@@ -101,6 +106,7 @@ class WifiDirectSync(private val app: Application, private val repo: Repository)
             channel = m.initialize(app, Looper.getMainLooper(), null)
             registerReceiver()
             advertise()
+            beVisible()
             started = true
             _status.value = SyncStatus.Idle
             startAuto()
@@ -156,6 +162,31 @@ class WifiDirectSync(private val app: Application, private val repo: Repository)
         m.clearLocalServices(ch, action(onOk = { add() }, onFail = { add() }))
     }
 
+    /** Show up in the plain "nearby Wi-Fi Direct devices" list too, not only through the service name. */
+    private fun beVisible() {
+        val m = manager ?: return
+        val ch = channel ?: return
+        try { m.discoverPeers(ch, noop()) } catch (_: Exception) {}
+    }
+
+    /**
+     * Backup way to find the other phone, for phones where the service-name lookup does not work:
+     * after a while, connect to a phone from the normal list of nearby Wi-Fi Direct devices.
+     * (A wrong phone cannot get in: the Owner has to accept, and the store check still runs.)
+     */
+    private fun checkPeers() {
+        if (role != "EMPLOYEE" || connecting || syncing || !started) return
+        if (_status.value !is SyncStatus.Searching) return
+        val m = manager ?: return
+        val ch = channel ?: return
+        m.requestPeers(ch) { peers ->
+            val available = peers.deviceList.filter { it.status == WifiP2pDevice.AVAILABLE }
+            val phone = available.firstOrNull { (it.primaryDeviceType ?: "").startsWith("10-") }
+                ?: available.singleOrNull()
+            if (phone != null && _status.value is SyncStatus.Searching && !connecting) connectTo(phone)
+        }
+    }
+
     /**
      * Automatic sync. Only the Employee phone searches, so two phones never try to
      * connect to each other at the same time. The Owner phone just stays discoverable.
@@ -208,7 +239,21 @@ class WifiDirectSync(private val app: Application, private val repo: Repository)
     /** Tap to Sync: look for the other SipSync phone and connect to it. */
     fun syncNow() {
         autoFailures = 0 // a manual tap always gets a fresh start
-        startSearch()
+        if (role == "OWNER") {
+            // The Owner phone never searches: if both phones searched, they would try to connect
+            // to each other at the same time and fail. It only stays visible and waits.
+            if (!started || syncing) return
+            advertise()
+            beVisible()
+            _status.value = SyncStatus.Searching
+            timeoutJob?.cancel()
+            timeoutJob = scope.launch {
+                delay(60_000)
+                if (_status.value is SyncStatus.Searching) _status.value = SyncStatus.Idle
+            }
+        } else {
+            startSearch()
+        }
     }
 
     private fun startSearch() {
@@ -217,6 +262,16 @@ class WifiDirectSync(private val app: Application, private val repo: Repository)
         val ch = channel ?: return
         connecting = false
         _status.value = SyncStatus.Searching
+        searchStartedAt = System.currentTimeMillis()
+        val startedAt = searchStartedAt
+        scope.launch {
+            delay(FALLBACK_AFTER_MS)
+            repeat(4) {
+                if (searchStartedAt != startedAt) return@launch
+                withContext(Dispatchers.Main) { checkPeers() }
+                delay(5_000)
+            }
+        }
 
         m.setDnsSdResponseListeners(
             ch,
@@ -271,7 +326,9 @@ class WifiDirectSync(private val app: Application, private val repo: Repository)
             // The Owner phone prefers to host the group (and the TCP server)
             groupOwnerIntent = if (role == "OWNER") 15 else 0
         }
-        m.connect(ch, config, action(onFail = { code -> fail("Could not connect (code $code)") }))
+        // Connect straight away while the other phone is still in the discovery results.
+        // (Stopping the search first makes some phones forget it and fail with code 0.)
+        tryConnect(config, 0)
 
         timeoutJob = scope.launch {
             delay(CONNECT_TIMEOUT_MS)
@@ -279,10 +336,36 @@ class WifiDirectSync(private val app: Application, private val repo: Repository)
         }
     }
 
+    private fun tryConnect(config: WifiP2pConfig, attempt: Int) {
+        if (!started) return
+        val m = manager ?: return
+        val ch = channel ?: return
+        m.connect(
+            ch, config,
+            action(onFail = { code ->
+                // 0 = generic error, 2 = busy: both are usually temporary, so try again a few times
+                if ((code == WifiP2pManager.ERROR || code == WifiP2pManager.BUSY) && attempt < 3) {
+                    try {
+                        m.cancelConnect(ch, noop())
+                        m.removeGroup(ch, noop())
+                        m.discoverPeers(ch, noop()) // make sure the other phone is fresh in the list
+                    } catch (_: Exception) {}
+                    scope.launch {
+                        delay(2_500)
+                        withContext(Dispatchers.Main) { tryConnect(config, attempt + 1) }
+                    }
+                } else {
+                    fail("Could not connect (code $code). Turn Wi-Fi off and on on both phones, then try again.")
+                }
+            })
+        )
+    }
+
     private fun registerReceiver() {
         val filter = IntentFilter().apply {
             addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION)
             addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION)
+            addAction(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION)
         }
         val r = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -294,6 +377,7 @@ class WifiDirectSync(private val app: Application, private val repo: Repository)
                         }
                     }
                     WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION -> requestInfo()
+                    WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION -> checkPeers()
                 }
             }
         }
@@ -332,11 +416,14 @@ class WifiDirectSync(private val app: Application, private val repo: Repository)
                 }
                 _status.value = SyncStatus.Done(peerName, sent, received)
             } catch (e: Exception) {
+                // Retrying will not help until the Owner unlinks the account, so stop auto retries
+                if (e is DeviceTakenException) autoFailures = AUTO_MAX_FAILURES
                 _status.value = SyncStatus.Failed(e.message ?: "Sync failed")
             } finally {
                 syncing = false
                 connecting = false
                 cooldownUntil = System.currentTimeMillis() + COOLDOWN_MS
+                delay(1_200)
                 withContext(Dispatchers.Main) { leaveGroup() }
             }
         }
@@ -361,11 +448,14 @@ class WifiDirectSync(private val app: Application, private val repo: Repository)
     // ---------------------------------------------------------------- data exchange
     //
     // Client -> Server : its data
-    // Server -> Client : 1 byte (1 = applied, 0 = refused), then its data
+    // Server -> Client : 1 byte (1 = applied, 0 = refused, 2 = account linked to another phone), then its data
     // Client -> Server : 1 byte (1 = applied)
     // Each side marks the transactions it sent as synced only after the other side confirmed.
 
     private suspend fun runClient(host: String): Pair<Int, Int> {
+        // The Owner phone must be the server: it is the one that checks which phone
+        // an employee account is linked to, before it hands anything over.
+        if (role == "OWNER") throw IOException("Connection was set up the wrong way round. Tap Sync again.")
         val payload = repo.buildSyncPayload(role)
 
         var socket: Socket? = null
@@ -387,13 +477,19 @@ class WifiDirectSync(private val app: Application, private val repo: Repository)
             val inp = DataInputStream(BufferedInputStream(sock.getInputStream()))
 
             writeFrame(out, payload)
-            if (inp.readByte().toInt() != 1) throw IOException(sameRoleMessage())
+            when (inp.readByte().toInt()) {
+                1 -> {}
+                2 -> throw DeviceTakenException(deviceTakenMessage())
+                else -> throw IOException(sameRoleMessage())
+            }
             repo.markTransactionsSynced(payload.transactions.map { it.id })
 
             val theirs = readFrame(inp)
+            verifyStoreToken(theirs)
             repo.applySyncPayload(theirs)
             out.writeByte(1)
             out.flush()
+            delay(800) // let the other phone read the confirmation before the link is closed
 
             payload.transactions.size to theirs.transactions.size
         }
@@ -419,11 +515,27 @@ class WifiDirectSync(private val app: Application, private val repo: Repository)
                     out.flush()
                     throw IOException(sameRoleMessage())
                 }
+                try {
+                    verifyStoreToken(theirs)
+                } catch (e: IOException) {
+                    out.writeByte(0)
+                    out.flush()
+                    throw e
+                }
+                // Employee accounts work on one phone only
+                if (role == "OWNER" && theirs.role == "EMPLOYEE" && !repo.claimEmployeeDevice(theirs.deviceId)) {
+                    out.writeByte(2)
+                    out.flush()
+                    throw DeviceTakenException(deviceTakenMessage())
+                }
                 repo.applySyncPayload(theirs)
 
                 out.writeByte(1)
                 writeFrame(out, payload)
-                if (inp.readByte().toInt() == 1) {
+                // The other phone may drop the link right after it got everything,
+                // so a missing last confirmation is not an error (nothing is lost: duplicates are ignored)
+                val confirmed = try { inp.readByte().toInt() == 1 } catch (e: IOException) { false }
+                if (confirmed) {
                     repo.markTransactionsSynced(payload.transactions.map { it.id })
                 }
 
@@ -431,6 +543,19 @@ class WifiDirectSync(private val app: Application, private val repo: Repository)
             }
         }
     }
+
+    private suspend fun verifyStoreToken(theirs: SyncPayload) {
+        // An Employee phone with no accounts yet has no store, so it simply joins the Owner's
+        if (role == "EMPLOYEE" && !repo.hasUsers()) return
+        val localToken = repo.storeToken
+        if (localToken.isNotBlank() && theirs.storeToken.isNotBlank() && theirs.storeToken != localToken) {
+            throw IOException("This device belongs to a different SipSync store.")
+        }
+    }
+
+    private fun deviceTakenMessage() =
+        "This employee account is already registered on another phone, so it can't be used here. " +
+            "The Owner can delete and re-create the account to move it to a new phone."
 
     private fun sameRoleMessage() =
         "Both phones are logged in as ${role.lowercase()}. Use one Owner and one Employee phone."

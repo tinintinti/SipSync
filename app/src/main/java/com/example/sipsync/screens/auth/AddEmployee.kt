@@ -1,4 +1,4 @@
-package com.example.sipsync.screens
+package com.example.sipsync.screens.auth
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -30,8 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.sipsync.ui.components.*
+import com.example.sipsync.ui.theme.*
 
-// onCreate reports back through onResult: true = account created, false = username taken.
 @Composable
 fun AddEmployeeScreen(
     onBack: () -> Unit,
@@ -84,7 +85,6 @@ fun AddEmployeeScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 22.dp, vertical = 16.dp)
         ) {
-            // ===== Header =====
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -99,11 +99,16 @@ fun AddEmployeeScreen(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        "OWNER ONLY", color = AuthRaspberry, fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
+                        "OWNER ONLY",
+                        color = AuthRaspberry,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp
                     )
                     Text(
-                        "Add Employee", color = AuthPlum, fontSize = 22.sp,
+                        "Add Employee",
+                        color = AuthPlum,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -143,7 +148,6 @@ fun AddEmployeeScreen(
                     onTogglePassword = { passwordVisible = !passwordVisible }
                 )
 
-                // Role (fixed): the Owner can only create Employee accounts
                 Spacer(Modifier.height(16.dp))
                 AuthLabel("Role")
                 val roleShape = RoundedCornerShape(16.dp)
@@ -161,8 +165,10 @@ fun AddEmployeeScreen(
                     Column {
                         Text("Employee", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            "Daily operations", color = Color.White.copy(alpha = 0.9f),
-                            fontSize = 10.sp, lineHeight = 12.sp
+                            "Daily operations",
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp
                         )
                     }
                 }
@@ -184,7 +190,7 @@ fun AddEmployeeScreen(
                 )
 
                 Spacer(Modifier.height(20.dp))
-                AuthPrimaryButton(text = "Create employee account", onClick = { submit() })
+                AuthPrimaryButton(text = "Create employee account", onClick = ::submit)
 
                 Spacer(Modifier.height(10.dp))
                 Text(

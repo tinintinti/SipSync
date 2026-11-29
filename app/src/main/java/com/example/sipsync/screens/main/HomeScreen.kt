@@ -1,4 +1,4 @@
-package com.example.sipsync.screens
+package com.example.sipsync.screens.main
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,20 +30,25 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.sipsync.sync.SyncStatus
+import com.example.sipsync.ui.components.AuthLogo
+import com.example.sipsync.ui.components.initialsOf
+import com.example.sipsync.ui.model.Beverage
+import com.example.sipsync.ui.model.Txn
+import com.example.sipsync.ui.theme.*
+import java.util.Calendar
 
 private val InGreen = Color(0xFF1E8E5A)
 private val InGreenBg = Color(0xFFDDF2E8)
 private val OutRed = Color(0xFFD64545)
 private val OutRedBg = Color(0xFFFFE0E6)
 
-/** Returns a greeting that matches the device's current local time. */
 private fun greetingForNow(): String {
-    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     return when (hour) {
-        in 5..11 -> "Good morning,"
+        in 0..11 -> "Good morning,"
         in 12..17 -> "Good afternoon,"
-        in 18..21 -> "Good evening,"
-        else -> "Good night,"
+        else -> "Good evening,"
     }
 }
 
@@ -56,9 +61,9 @@ fun HomeScreen(
     pendingCount: Int,
     onNavigate: (Int) -> Unit,
     onStockIn: () -> Unit = {},
-    onStockOut: () -> Unit = {}
+    onStockOut: () -> Unit = {},
+    syncStatus: SyncStatus = SyncStatus.Idle
 ) {
-
     val lowStock = beverages.count { it.units in 1..it.minStock }
     val outOfStock = beverages.count { it.units == 0 }
     val stockIn = transactions.filter { it.qty > 0 }.sumOf { it.qty }
@@ -98,7 +103,24 @@ fun HomeScreen(
 
         Spacer(Modifier.height(14.dp))
 
-        // ===== Devices connected pill =====
+        // The pill shows the real sync state (not a fixed message)
+        val pillTitle = when (syncStatus) {
+            is SyncStatus.Done -> "Synced"
+            is SyncStatus.Syncing, is SyncStatus.Connecting -> "Syncing"
+            is SyncStatus.Searching -> "Searching"
+            is SyncStatus.Failed -> "Sync failed"
+            else -> "Not connected"
+        }
+        val pillDetail = when {
+            pendingCount > 0 -> "· $pendingCount waiting to sync"
+            syncStatus is SyncStatus.Done -> "· Up to date"
+            else -> "· Tap to sync"
+        }
+        val pillDot = when (syncStatus) {
+            is SyncStatus.Done, is SyncStatus.Syncing -> InGreen
+            is SyncStatus.Failed -> OutRed
+            else -> AuthOrange
+        }
         val pill = RoundedCornerShape(50)
         Row(
             modifier = Modifier
@@ -110,14 +132,16 @@ fun HomeScreen(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(InGreen))
+            Box(Modifier.size(8.dp).clip(CircleShape).background(pillDot))
             Spacer(Modifier.width(8.dp))
-            Text("Devices connected", color = AuthPlum, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(pillTitle, color = AuthPlum, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(6.dp))
-            Text("· Synced 2 min ago", color = AuthMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text(pillDetail, color = AuthMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
             Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
-                tint = AuthMuted, modifier = Modifier.size(18.dp)
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                null,
+                tint = AuthMuted,
+                modifier = Modifier.size(18.dp)
             )
         }
 
@@ -162,7 +186,6 @@ fun HomeScreen(
 
         Spacer(Modifier.height(22.dp))
 
-        // ===== Quick actions =====
         SectionTitle("Quick Actions")
         Spacer(Modifier.height(12.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -177,14 +200,20 @@ fun HomeScreen(
                     onNavigate(1)
                 }
             }
-            QuickAction("Sync", Icons.Outlined.Sync, AuthPlum, Color(0xFFF3E1EC), if (pendingCount > 0) "$pendingCount" else null, Modifier.weight(1f)) {
+            QuickAction(
+                "Sync",
+                Icons.Outlined.Sync,
+                AuthPlum,
+                Color(0xFFF3E1EC),
+                if (pendingCount > 0) "$pendingCount" else null,
+                Modifier.weight(1f)
+            ) {
                 onNavigate(3)
             }
         }
 
         Spacer(Modifier.height(22.dp))
 
-        // ===== Recent activity =====
         SectionTitle("Recent Activity", "See all") { onNavigate(2) }
         Spacer(Modifier.height(12.dp))
         Column(

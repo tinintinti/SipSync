@@ -11,7 +11,9 @@ data class UserEntity(
     val passwordHash: String,
     val salt: String,
     val role: String, // "OWNER" or "EMPLOYEE"
-    val fullName: String
+    val fullName: String,
+    // Owner phone only: the phone this employee account is linked to (null = not linked yet)
+    val boundDeviceId: String? = null
 )
 
 @Entity(tableName = "beverages")

@@ -1,4 +1,4 @@
-package com.example.sipsync.screens
+package com.example.sipsync.screens.profile
 
 import android.content.pm.PackageManager
 import android.os.Build
@@ -33,15 +33,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.sipsync.ui.components.*
+import com.example.sipsync.ui.theme.*
 
 private val OkGreen = Color(0xFF1E8E5A)
 private val OkGreenBg = Color(0xFFDDF2E8)
 private val NoMark = Color(0xFFB9A7B0)
 private val NoMarkBg = Color(0xFFF3ECEF)
 
-// ---------- Shared page frame ----------
 @Composable
-private fun SubPage(
+internal fun SubPage(
     kicker: String,
     title: String,
     onBack: () -> Unit,
@@ -70,8 +71,11 @@ private fun SubPage(
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(
-                    kicker, color = AuthRaspberry, fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
+                    kicker,
+                    color = AuthRaspberry,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp
                 )
                 Text(title, color = AuthPlum, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             }
@@ -83,7 +87,7 @@ private fun SubPage(
 }
 
 @Composable
-private fun WhiteCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun WhiteCard(content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     Column(
         modifier = Modifier
@@ -107,14 +111,18 @@ private fun InfoRow(label: String, value: String, first: Boolean = false) {
         Text(label, color = AuthMuted, fontSize = 12.sp)
         Spacer(Modifier.width(12.dp))
         Text(
-            value, color = AuthPlum, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.End, modifier = Modifier.weight(1f)
+            value,
+            color = AuthPlum,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
         )
     }
 }
 
 @Composable
-private fun NoteBox(text: String) {
+internal fun NoteBox(text: String) {
     Text(
         text,
         color = AuthMuted,
@@ -128,9 +136,6 @@ private fun NoteBox(text: String) {
     )
 }
 
-// =====================================================================
-// 1. Role Permissions
-// =====================================================================
 private data class Perm(
     val label: String,
     val owner: Boolean,
@@ -153,7 +158,6 @@ fun RolePermissionsScreen(isOwner: Boolean, onBack: () -> Unit) {
     )
 
     SubPage("YOUR ACCESS", "Role Permissions", onBack) {
-        // Current role banner
         val banner = RoundedCornerShape(20.dp)
         Row(
             modifier = Modifier
@@ -166,12 +170,15 @@ fun RolePermissionsScreen(isOwner: Boolean, onBack: () -> Unit) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     "Signed in as ${if (isOwner) "Owner" else "Employee"}",
-                    color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold
                 )
                 Text(
                     if (isOwner) "Full access to inventory, history and accounts"
                     else "Daily operations: record stock and view inventory",
-                    color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 11.sp
                 )
             }
         }
@@ -184,18 +191,25 @@ fun RolePermissionsScreen(isOwner: Boolean, onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "PERMISSION", color = AuthMuted, fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                    "PERMISSION",
+                    color = AuthMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    "Owner", fontSize = 11.sp, textAlign = TextAlign.Center,
+                    "Owner",
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center,
                     fontWeight = FontWeight.Bold,
                     color = if (isOwner) AuthRaspberry else AuthMuted,
                     modifier = Modifier.width(64.dp)
                 )
                 Text(
-                    "Employee", fontSize = 11.sp, textAlign = TextAlign.Center,
+                    "Employee",
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center,
                     fontWeight = FontWeight.Bold,
                     color = if (!isOwner) AuthRaspberry else AuthMuted,
                     modifier = Modifier.width(64.dp)
@@ -239,9 +253,6 @@ private fun AccessMark(allowed: Boolean) {
     }
 }
 
-// =====================================================================
-// 2. This Android Device
-// =====================================================================
 @Composable
 fun DeviceInfoScreen(isOwner: Boolean, deviceId: String, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -268,12 +279,16 @@ fun DeviceInfoScreen(isOwner: Boolean, deviceId: String, onBack: () -> Unit) {
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text(
-                        "$manufacturer ${Build.MODEL}", color = AuthPlum,
-                        fontSize = 16.sp, fontWeight = FontWeight.ExtraBold
+                        "$manufacturer ${Build.MODEL}",
+                        color = AuthPlum,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         if (isOwner) "Owner phone" else "Employee phone",
-                        color = AuthRaspberry, fontSize = 12.sp, fontWeight = FontWeight.Bold
+                        color = AuthRaspberry,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
@@ -295,15 +310,14 @@ fun DeviceInfoScreen(isOwner: Boolean, deviceId: String, onBack: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             Text(
                 "This phone does not support Wi-Fi Direct, so it cannot sync with the other device.",
-                color = Color(0xFFD64545), fontSize = 11.sp, lineHeight = 16.sp
+                color = Color(0xFFD64545),
+                fontSize = 11.sp,
+                lineHeight = 16.sp
             )
         }
     }
 }
 
-// =====================================================================
-// 3. Offline Data
-// =====================================================================
 @Composable
 fun OfflineDataScreen(
     beverageCount: Int,
@@ -333,8 +347,10 @@ fun OfflineDataScreen(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        "Stored on this phone only", color = AuthPlum,
-                        fontSize = 15.sp, fontWeight = FontWeight.ExtraBold
+                        "Stored on this phone only",
+                        color = AuthPlum,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Text("Works with no internet connection", color = AuthMuted, fontSize = 11.sp)
                 }
@@ -357,8 +373,11 @@ fun OfflineDataScreen(
 
         WhiteCard {
             Text(
-                "HOW YOUR DATA IS HANDLED", color = AuthRaspberry, fontSize = 10.sp,
-                fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
+                "HOW YOUR DATA IS HANDLED",
+                color = AuthRaspberry,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp
             )
             Spacer(Modifier.height(6.dp))
             InfoRow("Where it lives", "In a database on this phone", first = true)
@@ -390,9 +409,6 @@ private fun StatTile(value: String, label: String, modifier: Modifier) {
     }
 }
 
-// =====================================================================
-// 4. Edit Profile (Owner: display name only)
-// =====================================================================
 @Composable
 fun EditProfileScreen(currentName: String, onSave: (String) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -426,9 +442,6 @@ fun EditProfileScreen(currentName: String, onSave: (String) -> Unit, onBack: () 
     }
 }
 
-// =====================================================================
-// 5. Change Password (both roles)
-// =====================================================================
 @Composable
 fun ChangePasswordScreen(
     onChange: (current: String, newPassword: String, onResult: (Boolean) -> Unit) -> Unit,
@@ -490,7 +503,7 @@ fun ChangePasswordScreen(
             )
 
             Spacer(Modifier.height(20.dp))
-            AuthPrimaryButton(text = "Update password", onClick = { submit() })
+            AuthPrimaryButton(text = "Update password", onClick = ::submit)
         }
     }
 }

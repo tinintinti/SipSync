@@ -39,6 +39,10 @@ interface UserDao {
     @Query("SELECT * FROM users WHERE role = 'EMPLOYEE' ORDER BY fullName")
     fun observeEmployees(): Flow<List<UserEntity>>
 
+    // Links an employee account to one phone (pass null to unlink)
+    @Query("UPDATE users SET boundDeviceId = :phoneId WHERE id = :id")
+    suspend fun bindDevice(id: String, phoneId: String?)
+
     @Query("DELETE FROM users WHERE id = :id AND role = 'EMPLOYEE'")
     suspend fun deleteEmployee(id: String)
 

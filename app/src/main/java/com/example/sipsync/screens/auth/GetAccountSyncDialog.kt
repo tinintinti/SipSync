@@ -1,4 +1,4 @@
-package com.example.sipsync.screens
+package com.example.sipsync.screens.auth
 
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,12 +22,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.sipsync.sync.SyncStatus
 import com.example.sipsync.sync.WifiDirectSync
+import com.example.sipsync.ui.theme.AuthMuted
+import com.example.sipsync.ui.theme.AuthPlum
+import com.example.sipsync.ui.theme.AuthRaspberry
 
-/**
- * Shown from the login screen on a phone that has no accounts yet.
- * It lets the Employee phone pull the employee account (and the beverage list)
- * from the Owner's phone over Wi-Fi Direct, so the employee can log in.
- */
 @Composable
 fun GetAccountSyncDialog(
     status: SyncStatus,

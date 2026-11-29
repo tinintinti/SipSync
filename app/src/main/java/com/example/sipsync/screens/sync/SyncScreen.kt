@@ -1,4 +1,4 @@
-package com.example.sipsync.screens
+package com.example.sipsync.screens.sync
 
 import android.content.pm.PackageManager
 import android.os.Build
@@ -25,14 +25,10 @@ import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +45,13 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.sipsync.sync.SyncStatus
 import com.example.sipsync.sync.WifiDirectSync
+import com.example.sipsync.ui.model.Txn
+import com.example.sipsync.ui.theme.AuthBackground
+import com.example.sipsync.ui.theme.AuthFieldBorder
+import com.example.sipsync.ui.theme.AuthMuted
+import com.example.sipsync.ui.theme.AuthOrange
+import com.example.sipsync.ui.theme.AuthPlum
+import com.example.sipsync.ui.theme.AuthRaspberry
 
 private val SyncGreen = Color(0xFF1E8E5A)
 private val SyncGreenBg = Color(0xFFDDF2E8)
@@ -57,15 +60,22 @@ private val SyncRedBg = Color(0xFFFFE0E6)
 private val OwnerTileBg = Color(0xFFFFE0E8)
 private val EmployeeTileBg = Color(0xFFFFE3C7)
 
+// How many Sync screens are on screen right now. During a tab transition the old and the
+// new screen briefly exist together, so the sync may only stop when the LAST one leaves.
+// (Compose runs on the main thread only, so a plain counter is safe.)
+private var visibleSyncScreens = 0
+
 @Composable
 fun SyncScreen(
     isOwner: Boolean,
     status: SyncStatus = SyncStatus.Idle,
     pendingCount: Int = 0,
     readyToSend: List<Txn> = emptyList(),
-    onStart: () -> Unit = {},   // start advertising to the other phone
-    onSyncNow: () -> Unit = {}, // search + connect + exchange data
-    onStop: () -> Unit = {}
+    onStart: () -> Unit = {},
+    onSyncNow: () -> Unit = {},
+    onStop: () -> Unit = {},
+    autoSync: Boolean = true,
+    onAutoSyncChange: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val cardShape = RoundedCornerShape(24.dp)
@@ -90,10 +100,19 @@ fun SyncScreen(
         }
     }
 
-    // Listen for the other phone while this screen is open
+    // Start when this screen appears. When the last Sync screen leaves, stop the sync
+    // only if Auto sync is off (with Auto sync on it keeps running on the other tabs).
+    val keepRunning by rememberUpdatedState(autoSync)
     DisposableEffect(Unit) {
+        visibleSyncScreens++
         if (hasPermission()) onStart()
-        onDispose { onStop() }
+        onDispose {
+            visibleSyncScreens--
+            if (visibleSyncScreens <= 0) {
+                visibleSyncScreens = 0
+                if (!keepRunning) onStop()
+            }
+        }
     }
 
     LaunchedEffect(status) {
@@ -136,7 +155,6 @@ fun SyncScreen(
         else -> "$pendingCount Transactions Ready To Exchange"
     }
 
-    // The sync icon spins while a sync is running
     val infinite = rememberInfiniteTransition(label = "sync-spin")
     val spinAngle by infinite.animateFloat(
         initialValue = 0f,
@@ -155,7 +173,6 @@ fun SyncScreen(
     ) {
         Spacer(Modifier.height(16.dp))
 
-        // ===== Header =====
         Text(
             "WI-FI DIRECT", color = AuthRaspberry, fontSize = 10.sp,
             fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
@@ -164,7 +181,6 @@ fun SyncScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        // Status pill
         val pill = RoundedCornerShape(50)
         Row(
             modifier = Modifier
@@ -182,7 +198,6 @@ fun SyncScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        // ===== Sync card: two phones and the big Tap to Sync button =====
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -203,7 +218,6 @@ fun SyncScreen(
                     DeviceTile("Employee", "This Device", EmployeeTileBg, AuthOrange)
                 }
 
-                // Rings + button
                 Box(
                     modifier = Modifier
                         .size(132.dp)
@@ -269,7 +283,36 @@ fun SyncScreen(
 
         Spacer(Modifier.height(14.dp))
 
-        // ===== Ready to send =====
+        // Auto sync switch
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(6.dp, cardShape, ambientColor = AuthRaspberry, spotColor = AuthRaspberry)
+                .clip(cardShape)
+                .background(Color.White)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Auto sync", color = AuthPlum, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (autoSync) "Syncs by itself while the app is open"
+                    else "Syncs only while this screen is open",
+                    color = AuthMuted, fontSize = 11.sp
+                )
+            }
+            Switch(
+                checked = autoSync,
+                onCheckedChange = onAutoSyncChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = AuthRaspberry
+                )
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -306,7 +349,6 @@ fun SyncScreen(
 
         Spacer(Modifier.height(14.dp))
 
-        // ===== Last sync =====
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -329,7 +371,6 @@ fun SyncScreen(
 
         Spacer(Modifier.height(14.dp))
 
-        // ===== Connection details =====
         Column(
             modifier = Modifier
                 .fillMaxWidth()

@@ -19,9 +19,11 @@ sealed class SyncStatus {
 /** The data one phone sends to the other. */
 data class SyncPayload(
     val role: String, // "OWNER" or "EMPLOYEE"
+    val storeToken: String = "",
     val users: List<UserEntity>,
     val beverages: List<BeverageEntity>,
-    val transactions: List<TransactionEntity>
+    val transactions: List<TransactionEntity>,
+    val deviceId: String = "" // the sending phone's id (used to link an employee account to one phone)
 )
 
 object SyncCodec {
@@ -29,6 +31,8 @@ object SyncCodec {
     fun encode(p: SyncPayload): String {
         val root = JSONObject()
         root.put("role", p.role)
+        root.put("storeToken", p.storeToken)
+        root.put("deviceId", p.deviceId)
 
         val users = JSONArray()
         p.users.forEach { u ->
@@ -69,6 +73,7 @@ object SyncCodec {
                     .put("quantity", t.quantity)
                     .put("createdAt", t.createdAt)
                     .put("deviceId", t.deviceId)
+                    .put("synced", t.synced)
             )
         }
         root.put("transactions", txns)
@@ -116,10 +121,17 @@ object SyncCodec {
                 quantity = o.getInt("quantity"),
                 createdAt = o.getLong("createdAt"),
                 deviceId = o.getString("deviceId"),
-                synced = true // it came from the other phone, so both phones already have it
+                synced = o.optBoolean("synced", true)
             )
         }
 
-        return SyncPayload(root.getString("role"), users, beverages, transactions)
+        return SyncPayload(
+            role = root.getString("role"),
+            storeToken = root.optString("storeToken", ""),
+            users = users,
+            beverages = beverages,
+            transactions = transactions,
+            deviceId = root.optString("deviceId", "")
+        )
     }
 }

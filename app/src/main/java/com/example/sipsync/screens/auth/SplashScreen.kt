@@ -1,4 +1,4 @@
-package com.example.sipsync.screens
+package com.example.sipsync.screens.auth
 
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
@@ -51,31 +51,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.cos
-import kotlin.math.sin
+import com.example.sipsync.ui.theme.ScreenBackground
+import com.example.sipsync.ui.theme.ScreenDeep
+import com.example.sipsync.ui.theme.ScreenMuted
+import com.example.sipsync.ui.theme.ScreenPink
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.sin
 
-// ---- Palette for the splash (pink/peach design) ----
-private val SplashPink = Color(0xFFE8457F)
-private val SplashRaspberry = Color(0xFFC2366B)
 private val SplashOrange = Color(0xFFFF9A62)
-private val SplashDeep = Color(0xFF5B1A33)
-private val SplashMuted = Color(0xFF7D6470)
-
 private const val WORDMARK = "SipSync"
 
-// Animated launch screen (about 2.9 seconds). Calls onFinished when done.
-//
-// Logo: a gradient disc with a white drop inside, wrapped by two sync arrows.
-// Animation: disc springs in with Wi-Fi style ripples -> drop pops -> arrows draw
-// and spin once -> wordmark letters rise one by one -> zoom-through exit.
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
     val context = LocalContext.current
     val currentOnFinished by rememberUpdatedState(onFinished)
 
-    // Reduced motion: if the system animation scale is 0, show a static splash
     val reducedMotion = remember {
         Settings.Global.getFloat(
             context.contentResolver,
@@ -84,15 +76,15 @@ fun SplashScreen(onFinished: () -> Unit) {
         ) == 0f
     }
 
-    val circle = remember { Animatable(0f) }    // logo disc spring-in
-    val rings = remember { Animatable(0f) }     // ripple visibility
-    val drop = remember { Animatable(0f) }      // drop pop
-    val arcs = remember { Animatable(0f) }      // sync arrows drawing in
-    val spin = remember { Animatable(0f) }      // one full turn of the arrows
-    val word = remember { Animatable(0f) }      // wordmark letters
-    val tagline = remember { Animatable(0f) }   // caption fade
-    val progress = remember { Animatable(0f) }  // loading bar
-    val exit = remember { Animatable(0f) }      // zoom-through before the next screen
+    val circle = remember { Animatable(0f) }
+    val rings = remember { Animatable(0f) }
+    val drop = remember { Animatable(0f) }
+    val arcs = remember { Animatable(0f) }
+    val spin = remember { Animatable(0f) }
+    val word = remember { Animatable(0f) }
+    val tagline = remember { Animatable(0f) }
+    val progress = remember { Animatable(0f) }
+    val exit = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
         if (reducedMotion) {
@@ -145,7 +137,6 @@ fun SplashScreen(onFinished: () -> Unit) {
         currentOnFinished()
     }
 
-    // Endless gentle motion: ripples spreading out and the logo floating a little
     val infinite = rememberInfiniteTransition(label = "splash")
     val ripple by infinite.animateFloat(
         initialValue = 0f,
@@ -163,14 +154,8 @@ fun SplashScreen(onFinished: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFFFFC9B0), Color(0xFFFDE0D6), Color(0xFFFEF4F0))
-                )
-            )
+            .background(ScreenBackground)
     ) {
-        // Everything on top of the gradient zooms and fades out at the end,
-        // so the screen stays peach (no flash) while the next screen appears.
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -181,7 +166,6 @@ fun SplashScreen(onFinished: () -> Unit) {
                     alpha = 1f - exit.value
                 }
         ) {
-            // ===== Center: logo + wordmark =====
             Column(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -194,11 +178,10 @@ fun SplashScreen(onFinished: () -> Unit) {
                     val c = center
                     val r = 56.dp.toPx()
 
-                    // Ripples spreading from the logo, like a Wi-Fi signal
                     for (k in 0..1) {
                         val phase = (ripple + k * 0.5f) % 1f
                         drawCircle(
-                            color = SplashPink.copy(alpha = (1f - phase) * 0.30f * rings.value),
+                            color = ScreenPink.copy(alpha = (1f - phase) * 0.30f * rings.value),
                             radius = r * 1.1f + phase * r * 1.2f,
                             center = c,
                             style = Stroke(width = 1.5.dp.toPx())
@@ -215,12 +198,11 @@ fun SplashScreen(onFinished: () -> Unit) {
                     )
                 }
 
-                // Wordmark: letters rise in one after another
                 Row(modifier = Modifier.offset(y = (-52).dp)) {
                     WORDMARK.forEachIndexed { i, ch ->
                         Text(
                             text = ch.toString(),
-                            color = if (i < 3) SplashDeep else SplashRaspberry,
+                            color = if (i < 3) ScreenDeep else ScreenPink,
                             fontSize = 36.sp,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.graphicsLayer {
@@ -233,7 +215,6 @@ fun SplashScreen(onFinished: () -> Unit) {
                 }
             }
 
-            // ===== Bottom: caption + progress bar =====
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -243,7 +224,7 @@ fun SplashScreen(onFinished: () -> Unit) {
             ) {
                 Text(
                     text = "Offline inventory, connected directly",
-                    color = SplashMuted,
+                    color = ScreenMuted,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.graphicsLayer { alpha = tagline.value }
@@ -254,14 +235,14 @@ fun SplashScreen(onFinished: () -> Unit) {
                         .width(110.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(SplashRaspberry.copy(alpha = 0.15f))
+                        .background(ScreenPink.copy(alpha = 0.15f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(progress.value.coerceIn(0f, 1f))
                             .clip(RoundedCornerShape(50))
-                            .background(Brush.horizontalGradient(listOf(SplashPink, SplashOrange)))
+                            .background(Brush.horizontalGradient(listOf(ScreenPink, SplashOrange)))
                     )
                 }
             }
@@ -269,7 +250,6 @@ fun SplashScreen(onFinished: () -> Unit) {
     }
 }
 
-// The SipSync logo: gradient disc, white drop, two sync arrows around it.
 private fun DrawScope.drawSipSyncLogo(
     center: Offset,
     radius: Float,
@@ -278,7 +258,6 @@ private fun DrawScope.drawSipSyncLogo(
     arcProgress: Float,
     rotation: Float
 ) {
-    // Disc with a soft glow
     scale(circleScale, center) {
         drawCircle(
             brush = Brush.radialGradient(
@@ -291,7 +270,7 @@ private fun DrawScope.drawSipSyncLogo(
         )
         drawCircle(
             brush = Brush.linearGradient(
-                colors = listOf(SplashPink, SplashOrange),
+                colors = listOf(ScreenPink, SplashOrange),
                 start = Offset(center.x - radius, center.y - radius),
                 end = Offset(center.x + radius, center.y + radius)
             ),
@@ -306,7 +285,6 @@ private fun DrawScope.drawSipSyncLogo(
         )
     }
 
-    // White drop in the middle
     scale(dropScale, center) {
         drawPath(
             path = dropPath(center, w = radius * 0.50f, h = radius * 0.68f),
@@ -314,7 +292,6 @@ private fun DrawScope.drawSipSyncLogo(
         )
     }
 
-    // Two sync arrows circling the drop
     val arcRadius = radius * 0.74f
     val sweep = 120f * arcProgress.coerceIn(0f, 1f)
     val strokeWidth = 4.dp.toPx()
@@ -336,12 +313,11 @@ private fun DrawScope.drawSipSyncLogo(
     }
 }
 
-// Arrow tip at the end of an arc, pointing clockwise along the circle
 private fun DrawScope.drawArrowHead(center: Offset, radius: Float, angleDeg: Float, strokeWidth: Float) {
     val a = angleDeg * (Math.PI / 180.0)
     val px = center.x + radius * cos(a).toFloat()
     val py = center.y + radius * sin(a).toFloat()
-    val tx = (-sin(a)).toFloat() // clockwise tangent
+    val tx = (-sin(a)).toFloat()
     val ty = cos(a).toFloat()
     val len = 9.dp.toPx()
     for (wingDeg in listOf(150.0, -150.0)) {
