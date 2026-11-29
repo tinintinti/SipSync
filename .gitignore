@@ -10,3 +10,4 @@ local.properties
 
 replay_pid*.log
 .vscode/
+hs_err_pid*.log
